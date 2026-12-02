@@ -107,7 +107,7 @@ export const AttendantBoard = ({ slug, restaurantName }: { slug: string; restaur
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="font-display text-2xl font-extrabold leading-none">{placeName(o.table)} <span className="text-base font-bold text-muted">#{o.number}</span></p>
-            <p className="mt-1 text-sm text-muted">{o.customer ? `${o.customer} · ` : ""}{o.guests ? `${o.guests} guests · ` : ""}{ageLabel(m)} ago · {formatINR(o.totalPaise)}</p>
+            <p className="mt-1 text-sm text-muted">{o.customer && !o.table.includes(o.customer) ? `${o.customer} · ` : ""}{o.guests ? `${o.guests} guests · ` : ""}{ageLabel(m)} ago · {formatINR(o.totalPaise)}</p>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${o.status === "ready" ? "bg-emerald-500 text-black" : o.status === "preparing" ? "bg-amber-300" : o.status === "cancelled" ? "bg-ink/10" : o.status === "served" ? "bg-peach" : "bg-ember/15 text-ember"}`}>
             {o.status === "placed" ? "Sent to kitchen" : o.status === "preparing" ? "Cooking" : o.status === "ready" ? "Ready to serve" : o.status}

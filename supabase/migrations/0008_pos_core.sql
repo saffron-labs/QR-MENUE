@@ -682,7 +682,7 @@ begin
   select * into s from table_sessions where id = v_sid;
   if s.settled_at is not null then return jsonb_build_object('error', 'This bill is already paid. Start a new one.'); end if;
   v_label := coalesce((select label from dining_tables where id = s.table_id), s.label);
-  v_res := insert_order(v_rest, s.table_id, s.id, null, coalesce(s.customer_name, v_chk->>'staffName'), s.party_size, p_notes,
+  v_res := insert_order(v_rest, s.table_id, s.id, null, s.customer_name, case when s.kind = 'table' then s.party_size end, p_notes,
                         case when s.kind = 'table' then 'pos' else s.channel end, v_label, price_cart(v_rest, p_lines), p_client_id, v_chk->>'staffName');
   return v_res || jsonb_build_object('sessionId', s.id);
 end $$;

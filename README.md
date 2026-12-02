@@ -1,13 +1,13 @@
-# Chackos QR ordering
+# Saffron Labs restaurant system (first customer: Chackos)
 
-Guests scan a table QR code, browse the menu, customise dishes, place an order and watch its status.
-Everything else (kitchen screen, staff dashboard, payments) comes in later milestones.
+QR table ordering, a counter POS with GST invoices and UPI, kitchen and attendant screens, an owner dashboard with
+reports, and self-serve signup for new restaurants.
 
 Stack: Next.js 16 (App Router) · Supabase (Postgres) · Tailwind 4.
 
 ## Run it
 
-1. Create a Supabase project and run, in order: `supabase/migrations/0001_init.sql`, `0002_public_rpc.sql`, then `supabase/seed.sql`.
+1. Create a Supabase project and run `supabase/seed.sql` and every file in `supabase/migrations/` in number order (seed after 0001).
 2. `cp .env.example .env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (public values only; no secret key is needed).
 3. `npm install && npm run dev`
 4. Open `/r/chackos/t/<table token>`. Tokens are in the `dining_tables` table; print them as QR codes.
@@ -21,17 +21,18 @@ Stack: Next.js 16 (App Router) · Supabase (Postgres) · Tailwind 4.
 
 ## Scripts
 
-- `npm test` pricing unit tests · `npm run lint` · `npm run build`
+- `npm test` pricing unit tests · `npm run test:db` SQL tests on an in-memory Postgres (PGlite, no Supabase needed) · `npm run lint` · `npm run build`
 - `npm run seed:generate` rebuilds `supabase/seed.sql` from `scripts/chackos-menu.source.json`
 
-## Known gaps (deliberate, next milestones)
+## Known gaps
 
-- No payment: guests pay at the counter.
-- No staff view of incoming orders, and no way to change status yet (status stays `placed`).
-- `/admin/tables` is protected only by `ADMIN_SECRET`; replace with real staff auth.
-- Rate limiting is in-memory per instance; use a shared store before scaling out.
-- No idempotency key: a double tap after a network blip could create two orders.
-- Dish photos in the seed are stock images and often don't match the dish; use real photos.
+- Zomato/Swiggy orders are entered by hand at the counter until we have partner API access (see "Delivery apps").
+- UPI payments are confirmed by the cashier (QR for the exact amount, then "Record"); there is no gateway auto-confirm yet.
+- Printing uses the browser print dialog. For silent printing, run Chrome on the counter/kitchen PC with `--kiosk-printing`
+  and set the thermal printer as default.
+- Offline: the counter and captain screens queue new orders on the device and resend them (same id, never twice).
+  Bills, payments and the kitchen board still need a connection.
+- Staff sign in with PINs, not accounts; there is no email login or password reset.
 
 
 ## Staff screens (kitchen + attendant)
@@ -54,3 +55,52 @@ Attendant: tables overview, ready-to-serve queue, mark served, cancel (with conf
 ### Admin dashboard
 
 `/r/<slug>/admin`, PIN-gated (role `admin`). Tabs: Overview (sales, GST, hourly and top dishes), Orders (history), Menu (edit, add, delete, availability), Tables & QR (print sheet, new tables, replace a QR) and Settings (change kitchen, attendant and admin PINs). Set the first admin PIN with `select staff_set_pin('<slug>','admin','<pin>')` in the SQL editor.
+
+## Counter POS (migrations 0008-0009)
+
+Every bill is a **check** (`table_sessions`): a dine-in table, takeaway, phone/own delivery, or a Zomato/Swiggy order.
+QR guests and staff orders on the same table share one check.
+
+| Screen | URL | Who |
+|---|---|---|
+| Counter (POS) | `/r/<slug>/pos` | cashier, manager, owner, or the shared `cashier` PIN |
+| Attendant | `/r/<slug>/staff` | captains take orders at tables (+ Take order), serve, close |
+| Kitchen | `/r/<slug>/kitchen` | auto-print KOTs on the kitchen device (toggle) |
+| Admin | `/r/<slug>/admin` | owner/manager: reports, staff, billing, suppliers, customers, delivery apps |
+| Signup | `/signup` | new restaurants, needs the signup code |
+| Platform | `/platform` | Saffron Labs: all restaurants, plans, trials, pause, chain groups |
+
+What the counter does: new orders of any type with dish options and notes; bill with removals (stock goes back) or
+free items, discounts (percent, amount, loyalty points; >20% needs a manager; reason required), service charge
+(dine-in, can be removed), per-dish GST split into CGST/SGST, round-off; payments by UPI (QR for the exact amount),
+cash (change shown), card, split across methods; settle gives a GST invoice number `PREFIX/26-27/00001` per financial
+year; move/merge tables; bookings and waitlist; day close with cash drawer (opening cash, cash in/out, count) and a
+printable day report. Guests see the same bill on their phone and can pay by UPI and tap "I've paid".
+
+Staff: owners add people with personal PINs and roles in Admin → Staff. Shared screen PINs keep working.
+Removals, discounts, refunds, cash out, walk-outs and settlements are written to `audit_log` with the person's name.
+
+Reports (Admin → Reports) come from settled invoice snapshots: sales by day, GST by rate, invoices, payments,
+channels, items, exceptions, day closes, all exportable as CSV.
+
+### Go-live checklist
+
+1. Apply `0008_pos_core.sql` then `0009_pos_ops.sql` (they only add; existing QR ordering keeps working). Test on a
+   Supabase branch or copy first if you can.
+2. Owner: Admin → Staff → add yourself as owner with a personal PIN, then everyone else.
+3. Admin → Billing: GSTIN, FSSAI, UPI ID, service charge, invoice prefix, loyalty, receipt width.
+4. Counter PC: open `/r/<slug>/pos`, Printing → turn on KOT/invoice printing.
+5. For new restaurants: `select platform_set_secrets('<signup code>', '<platform PIN>');` once in the SQL editor.
+
+### Delivery apps
+
+Webhook: `POST /api/integrations/<zomato|swiggy|other>/<slug>` with header `x-integration-key` (from Admin →
+Delivery apps). Body (`src/lib/integrations`):
+
+```json
+{ "externalId": "Z-12345", "kind": "delivery", "customerName": "Ravi", "customerPhone": "98xxxxxx10",
+  "items": [{ "name": "Chicken Dum Biryani", "qty": 2 }], "prepaid": { "amountPaise": 31500, "reference": "ZPAY-1" } }
+```
+
+Items match by our `itemId` or exact dish name. Repeated `externalId`s are ignored. Real Zomato/Swiggy payloads need
+an adapter in `src/lib/integrations` written from their partner documentation.

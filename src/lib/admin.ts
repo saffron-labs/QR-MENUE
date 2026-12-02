@@ -27,7 +27,7 @@ export type AdminOrder = {
   subtotalPaise: number; taxPaise: number; totalPaise: number; createdAt: string;
   items: { name: string; qty: number; unitPaise: number; notes: string | null; modifiers: { group: string; option: string }[] | null }[];
 };
-export type AdminItem = { id: string; categoryId: string; name: string; description: string | null; pricePaise: number; available: boolean; imageUrl: string | null };
+export type AdminItem = { id: string; categoryId: string; name: string; description: string | null; pricePaise: number; available: boolean; imageUrl: string | null; gstRateBp?: number | null };
 export type AdminMenu = { categories: { id: string; name: string }[]; items: AdminItem[] };
 export type AdminTable = { id: string; label: string; token: string };
 
@@ -45,7 +45,7 @@ export const fetchAdminOrders = (s: string, p: string, days: number, status: str
   call<{ orders: AdminOrder[] }>("admin_orders", { ...base(s, p), p_days: days, p_status: status });
 export const fetchAdminMenu = (s: string, p: string) => call<AdminMenu>("admin_menu", base(s, p));
 export const saveItem = (s: string, p: string, item: Partial<AdminItem> & { name: string; pricePaise: number; categoryId: string }) =>
-  call<{ ok: true }>("admin_save_item", { ...base(s, p), p_item: item });
+  call<{ ok: true; id: string }>("admin_save_item", { ...base(s, p), p_item: item });
 export const deleteItem = (s: string, p: string, id: string) => call<{ ok: true }>("admin_delete_item", { ...base(s, p), p_item_id: id });
 export const fetchAdminTables = (s: string, p: string) => call<{ tables: AdminTable[] }>("admin_tables", base(s, p));
 export const addTable = (s: string, p: string, label: string) => call<{ ok: true }>("admin_add_table", { ...base(s, p), p_label: label });

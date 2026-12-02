@@ -7,11 +7,12 @@ import { InventoryTab } from "./InventoryTab";
 import { MenuTab } from "./MenuTab";
 import { OrdersTab } from "./OrdersTab";
 import { OverviewTab } from "./OverviewTab";
+import { BillingTab, CustomersTab, IntegrationsTab, ReportsTab, StaffTab, SuppliersTab } from "./PosTabs";
 import { SettingsTab } from "./SettingsTab";
 import { TablesTab } from "./TablesTab";
 import { useAdminPin } from "./useAdminPin";
 
-const TABS = ["Overview", "Orders", "Menu", "Inventory", "Tables & QR", "Settings"] as const;
+const TABS = ["Overview", "Orders", "Reports", "Menu", "Inventory", "Suppliers", "Customers", "Staff", "Tables & QR", "Billing", "Delivery apps", "Settings"] as const;
 const RANGES = [[1, "Today"], [7, "7 days"], [30, "30 days"]] as const;
 
 export const AdminDashboard = ({ slug, restaurantName }: { slug: string; restaurantName: string }) => {
@@ -25,7 +26,7 @@ export const AdminDashboard = ({ slug, restaurantName }: { slug: string; restaur
     return (
       <PinGate
         title={`${restaurantName} admin`}
-        subtitle="Enter the admin PIN"
+        subtitle="Your owner or manager PIN (or the admin PIN)"
         error={error}
         onSubmit={async (value) => {
           try { await fetchOverview(slug, value, 1); setError(null); setPin(value); return true; }
@@ -38,7 +39,10 @@ export const AdminDashboard = ({ slug, restaurantName }: { slug: string; restaur
   const authError = () => { setError("Please enter the PIN again."); setPin(null); };
 
   const today = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
-  const titles: Record<(typeof TABS)[number], string> = { Overview: "How we are doing", Orders: "Orders", Menu: "Menu", Inventory: "Inventory", "Tables & QR": "Tables & QR", Settings: "Settings" };
+  const titles: Record<(typeof TABS)[number], string> = {
+    Overview: "How we are doing", Orders: "Orders", Reports: "Reports", Menu: "Menu", Inventory: "Inventory", Suppliers: "Suppliers & purchases",
+    Customers: "Customers", Staff: "Staff & activity", "Tables & QR": "Tables & QR", Billing: "Billing, GST & UPI", "Delivery apps": "Delivery apps", Settings: "Settings",
+  };
 
   return (
     <div className="min-h-dvh bg-white">
@@ -77,6 +81,12 @@ export const AdminDashboard = ({ slug, restaurantName }: { slug: string; restaur
           {tab === "Inventory" && <InventoryTab slug={slug} pin={pin} onAuthError={authError} />}
           {tab === "Tables & QR" && <TablesTab slug={slug} pin={pin} onAuthError={authError} />}
           {tab === "Settings" && <SettingsTab slug={slug} pin={pin} onPinChanged={setPin} />}
+          {tab === "Reports" && <ReportsTab slug={slug} pin={pin} onAuthError={authError} />}
+          {tab === "Suppliers" && <SuppliersTab slug={slug} pin={pin} onAuthError={authError} />}
+          {tab === "Customers" && <CustomersTab slug={slug} pin={pin} onAuthError={authError} />}
+          {tab === "Staff" && <StaffTab slug={slug} pin={pin} onAuthError={authError} />}
+          {tab === "Billing" && <BillingTab slug={slug} pin={pin} onAuthError={authError} />}
+          {tab === "Delivery apps" && <IntegrationsTab slug={slug} pin={pin} onAuthError={authError} />}
         </div>
       </main>
     </div>

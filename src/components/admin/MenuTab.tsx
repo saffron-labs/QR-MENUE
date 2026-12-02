@@ -2,10 +2,11 @@
 
 import { useCallback, useState } from "react";
 import { deleteItem, fetchAdminMenu, saveItem, type AdminItem } from "@/lib/admin";
+import { setItemGst } from "@/lib/admin-pos";
 import { formatINR } from "@/lib/money";
 import { useLoad } from "./useLoad";
 
-type Draft = { id?: string; name: string; description: string; price: string; categoryId: string; available: boolean };
+type Draft = { id?: string; name: string; description: string; price: string; categoryId: string; available: boolean; gst: string };
 type Props = { slug: string; pin: string; onAuthError: () => void };
 
 const field = "w-full rounded-xl border border-ink/15 bg-white px-3 py-2 text-sm";
@@ -17,15 +18,19 @@ export const MenuTab = ({ slug, pin, onAuthError }: Props) => {
   const [msg, setMsg] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
-  const edit = (i: AdminItem) => setDraft({ id: i.id, name: i.name, description: i.description ?? "", price: String(i.pricePaise / 100), categoryId: i.categoryId, available: i.available });
-  const blank = (categoryId: string): Draft => ({ name: "", description: "", price: "", categoryId, available: true });
+  const edit = (i: AdminItem) => setDraft({ id: i.id, name: i.name, description: i.description ?? "", price: String(i.pricePaise / 100), categoryId: i.categoryId, available: i.available, gst: i.gstRateBp == null ? "" : String(i.gstRateBp) });
+  const blank = (categoryId: string): Draft => ({ name: "", description: "", price: "", categoryId, available: true, gst: "" });
 
   const save = async () => {
     if (!draft) return;
     const rupees = Number(draft.price);
     if (!Number.isFinite(rupees) || rupees < 0) { setMsg("Enter a valid price."); return; }
     try {
-      await saveItem(slug, pin, { id: draft.id, name: draft.name, description: draft.description, pricePaise: Math.round(rupees * 100), categoryId: draft.categoryId, available: draft.available });
+      const saved = await saveItem(slug, pin, { id: draft.id, name: draft.name, description: draft.description, pricePaise: Math.round(rupees * 100), categoryId: draft.categoryId, available: draft.available });
+      const before = data?.items.find((x) => x.id === draft.id)?.gstRateBp ?? null;
+      const after = draft.gst === "" ? null : Number(draft.gst);
+      const id = draft.id ?? saved.id;
+      if (id && before !== after) await setItemGst(slug, pin, id, after);
       setDraft(null); setMsg(null); await reload();
     } catch (e) { setMsg(e instanceof Error ? e.message : "Could not save."); }
   };
@@ -70,6 +75,12 @@ export const MenuTab = ({ slug, pin, onAuthError }: Props) => {
             <label className="block text-xs font-semibold">Description<textarea className={field} rows={2} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-xs font-semibold">Price (₹)<input className={field} inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} /></label>
+              <label className="col-span-2 block text-xs font-semibold">GST on this dish
+                <select className={field} value={draft.gst} onChange={(e) => setDraft({ ...draft, gst: e.target.value })}>
+                  <option value="">Same as restaurant</option>
+                  {[0, 500, 1200, 1800, 2800].map((r) => <option key={r} value={r}>{r / 100}%</option>)}
+                </select>
+              </label>
               <label className="block text-xs font-semibold">Category
                 <select className={field} value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}>
                   {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

@@ -113,7 +113,7 @@ export const KitchenBoard = ({ slug, restaurantName }: { slug: string; restauran
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="font-display text-3xl font-extrabold leading-none">#{o.number}</p>
-                          <p className="mt-1 text-sm font-semibold text-white/70">{placeName(o.table)}{o.guests ? ` · ${o.guests} guests` : ""}{o.customer ? ` · ${o.customer}` : ""}</p>
+                          <p className="mt-1 text-sm font-semibold text-white/70">{placeName(o.table)}{o.guests ? ` · ${o.guests} guests` : ""}{o.customer && !o.table.includes(o.customer) ? ` · ${o.customer}` : ""}{o.placedBy ? ` · by ${o.placedBy}` : ""}</p>
                         </div>
                         <span className={`rounded-full px-3 py-1 text-sm font-bold ${late ? "bg-ember text-white" : warn ? "bg-amber-400 text-black" : "bg-white/10"}`}>{ageLabel(m)}</span>
                       </div>

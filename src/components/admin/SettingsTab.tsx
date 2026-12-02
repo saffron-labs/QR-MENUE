@@ -4,7 +4,7 @@ import { useState } from "react";
 import { setStaffPin } from "@/lib/admin";
 
 type Props = { slug: string; pin: string; onPinChanged: (pin: string) => void };
-const ROLES = [["kitchen", "Kitchen PIN"], ["attendant", "Attendant PIN"], ["admin", "Admin PIN"]] as const;
+const ROLES = [["kitchen", "Kitchen screen PIN"], ["attendant", "Attendant screen PIN"], ["cashier", "Counter screen PIN"], ["admin", "Admin PIN"]] as const;
 
 const PinRow = ({ slug, pin, role, label, onPinChanged }: Props & { role: string; label: string }) => {
   const [value, setValue] = useState("");
@@ -42,12 +42,13 @@ const Info = ({ title, rows }: { title: string; rows: [string, string][] }) => (
 
 export const SettingsTab = (props: Props) => (
   <div className="space-y-4">
-    <div className="grid gap-3 md:grid-cols-3">
+    <p className="text-sm text-muted">Shared PINs open a screen for anyone who knows them. Prefer personal PINs (Staff tab) so every action shows who did it. Only the owner can change PINs.</p>
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
       {ROLES.map(([role, label]) => <PinRow key={role} {...props} role={role} label={label} />)}
     </div>
     <div className="grid gap-3 md:grid-cols-2">
       <Info title="Table rules" rows={[["Auto-close after the bill", "45 min with no new orders"], ["Auto-close when idle", "3 hours"], ["Party size on first scan", "1 to 12"]]} />
-      <Info title="Bill & tax" rows={[["GST", "5% (CGST 2.5% + SGST 2.5%)"], ["Bill numbers", "B-0001 and up"], ["Currency", "INR (₹)"]]} />
+      <Info title="Screens" rows={[["Counter (POS)", `/r/${props.slug}/pos`], ["Kitchen", `/r/${props.slug}/kitchen`], ["Attendant", `/r/${props.slug}/staff`], ["GST, invoices, UPI", "Billing tab"]]} />
     </div>
   </div>
 );
