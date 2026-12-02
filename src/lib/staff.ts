@@ -2,6 +2,9 @@ import { getSupabase } from "./supabase";
 import type { OrderStatus } from "./types";
 
 export type StaffRole = "kitchen" | "attendant";
+
+/** "T-04" -> "Table 4"; counter orders keep their own label ("Takeaway · Meera", "Zomato #123"). */
+export const placeName = (label: string) => (/^T-\d+$/.test(label) ? `Table ${label.replace(/^T-0?/, "")}` : label);
 export type StaffOrder = {
   id: string;
   number: number;
@@ -13,14 +16,18 @@ export type StaffOrder = {
   totalPaise: number;
   createdAt: string;
   updatedAt: string;
-  items: { name: string; qty: number; notes: string | null; modifiers: { group: string; option: string }[] }[];
+  channel?: string;
+  kind?: string | null;
+  placedBy?: string | null;
+  kotPrintedAt?: string | null;
+  items: { id?: string; name: string; qty: number; notes: string | null; modifiers: { group: string; option: string }[]; voided?: boolean }[];
 };
 export type StaffSession = {
   id: string; table: string; code: string; partySize: number; openedAt: string;
   billRequested: boolean; billReady: boolean; totalPaise: number;
   guests: { name: string; totalPaise: number }[];
 };
-export type StaffBoard = { now: string; tables: { id: string; label: string }[]; orders: StaffOrder[]; sessions: StaffSession[] };
+export type StaffBoard = { now: string; me?: { name: string; role: string }; tables: { id: string; label: string }[]; orders: StaffOrder[]; sessions: StaffSession[] };
 export type StaffMenuItem = { id: string; name: string; category: string; available: boolean };
 
 type Rpc<T> = T | { error: string };

@@ -6,13 +6,19 @@ export type TableState = { label: string; inUse: boolean; guests: number };
 export type SessionOrder = {
   id: string; number: number; status: OrderStatus; guestId: string | null; createdAt: string;
   subtotalPaise: number; taxPaise: number; totalPaise: number;
-  items: { name: string; qty: number; unitPaise: number }[];
+  items: { name: string; qty: number; unitPaise: number; voided?: boolean; comp?: boolean }[];
+};
+export type SessionBill = {
+  itemsPaise: number; discountPaise: number; serviceChargePaise: number; cgstPaise: number; sgstPaise: number; roundOffPaise: number;
+  totalPaise: number; paidPaise: number; duePaise: number; invoiceNo: string | null; paidClaim: string | null;
+  guests: { id: string; name: string; itemsPaise: number; sharePaise: number }[];
 };
 export type SessionView = {
   tableLabel: string; code: string; partySize: number; openedAt: string;
   billRequested: boolean; billReady: boolean; billNumber: number | null;
   me: { id: string; name: string };
-  restaurant: { name: string; address: string | null; gstRateBp: number };
+  restaurant: { name: string; address: string | null; gstRateBp: number; gstin?: string | null; upiVpa?: string | null; upiPayee?: string };
+  bill?: SessionBill;
   guests: { id: string; name: string }[];
   orders: SessionOrder[];
 };
@@ -60,3 +66,5 @@ export const getSession = async (slug: string, token: string, c: Credentials): P
 };
 
 export const requestBill = (c: Credentials) => rpc<{ ok: true }>("request_bill", { p_session: c.sessionId, p_guest: c.guestId, p_secret: c.secret });
+export const claimPaid = (c: Credentials, note: string) =>
+  rpc<{ ok: true }>("guest_paid_claim", { p_session: c.sessionId, p_guest: c.guestId, p_secret: c.secret, p_note: note });

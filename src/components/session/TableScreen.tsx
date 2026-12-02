@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { formatINR } from "@/lib/money";
-import { type SessionView, requestBill } from "@/lib/session";
+import { upiLink } from "@/lib/pos";
+import { claimPaid, type SessionView, requestBill } from "@/lib/session";
 import type { Credentials } from "@/lib/session";
 import { Icon, Svg } from "@/components/ui";
 
@@ -16,12 +17,21 @@ export const TableScreen = ({ view, creds, onBack, onRefresh }: Props) => {
   const [split, setSplit] = useState<Split>("person");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [claimed, setClaimed] = useState(false);
   const live = view.orders.filter((o) => o.status !== "cancelled");
-  const total = live.reduce((s, o) => s + o.totalPaise, 0);
-  const subtotal = live.reduce((s, o) => s + o.subtotalPaise, 0);
-  const tax = live.reduce((s, o) => s + o.taxPaise, 0);
-  const perGuest = view.guests.map((g) => ({ g, orders: view.orders.filter((o) => o.guestId === g.id), total: live.filter((o) => o.guestId === g.id).reduce((s, o) => s + o.totalPaise, 0) }));
-  const cgst = Math.round(tax / 2);
+  const b = view.bill;
+  // The server's bill (discounts, service charge, GST, round-off) when available; older servers: add up the orders.
+  const total = b ? b.totalPaise : live.reduce((s, o) => s + o.totalPaise, 0);
+  const subtotal = b ? b.itemsPaise : live.reduce((s, o) => s + o.subtotalPaise, 0);
+  const tax = b ? b.cgstPaise + b.sgstPaise : live.reduce((s, o) => s + o.taxPaise, 0);
+  const cgst = b ? b.cgstPaise : Math.round(tax / 2);
+  const perGuest = view.guests.map((g) => ({
+    g, orders: view.orders.filter((o) => o.guestId === g.id),
+    total: b ? (b.guests.find((x) => x.id === g.id)?.sharePaise ?? 0) : live.filter((o) => o.guestId === g.id).reduce((s, o) => s + o.totalPaise, 0),
+  }));
+  const due = b ? b.duePaise : total;
+  const myShare = perGuest.find((p) => p.g.id === view.me.id)?.total ?? 0;
+  const vpa = view.restaurant.upiVpa;
 
   const copy = async () => {
     try {
@@ -93,7 +103,7 @@ export const TableScreen = ({ view, creds, onBack, onRefresh }: Props) => {
                       <span className={o.status === "ready" ? "text-[#0a7a4d]" : o.status === "served" ? "text-muted" : "text-ember"}>{STATUS_LABEL[o.status]}</span>
                     </p>
                     {o.items.map((i, k) => (
-                      <p key={k} className="flex justify-between gap-3 text-[15px] font-semibold"><span>{i.qty}× {short(i.name)}</span><span className="tabular-nums">{formatINR(i.unitPaise * i.qty)}</span></p>
+                      <p key={k} className={`flex justify-between gap-3 text-[15px] font-semibold ${i.voided ? "text-muted line-through" : ""}`}><span>{i.qty}× {short(i.name)}</span><span className="tabular-nums">{i.comp ? "Free" : formatINR(i.unitPaise * i.qty)}</span></p>
                     ))}
                   </li>
                 ))}
@@ -104,9 +114,13 @@ export const TableScreen = ({ view, creds, onBack, onRefresh }: Props) => {
 
         <section className="rounded-[22px] bg-white p-4 text-sm">
           <div className="flex justify-between text-muted"><span>Items</span><span className="tabular-nums">{formatINR(subtotal)}</span></div>
-          <div className="mt-1 flex justify-between text-muted"><span>CGST {view.restaurant.gstRateBp / 200}%</span><span className="tabular-nums">{formatINR(cgst)}</span></div>
-          <div className="mt-1 flex justify-between text-muted"><span>SGST {view.restaurant.gstRateBp / 200}%</span><span className="tabular-nums">{formatINR(tax - cgst)}</span></div>
+          {b && b.discountPaise > 0 && <div className="mt-1 flex justify-between text-muted"><span>Discount</span><span className="tabular-nums">−{formatINR(b.discountPaise)}</span></div>}
+          {b && b.serviceChargePaise > 0 && <div className="mt-1 flex justify-between text-muted"><span>Service charge</span><span className="tabular-nums">{formatINR(b.serviceChargePaise)}</span></div>}
+          <div className="mt-1 flex justify-between text-muted"><span>CGST</span><span className="tabular-nums">{formatINR(cgst)}</span></div>
+          <div className="mt-1 flex justify-between text-muted"><span>SGST</span><span className="tabular-nums">{formatINR(tax - cgst)}</span></div>
+          {b && b.roundOffPaise !== 0 && <div className="mt-1 flex justify-between text-muted"><span>Round off</span><span className="tabular-nums">{formatINR(b.roundOffPaise)}</span></div>}
           <div className="mt-2 flex items-baseline justify-between border-t border-ink/10 pt-2"><span className="font-bold">Table total</span><span className="font-display text-2xl font-extrabold tabular-nums">{formatINR(total)}</span></div>
+          {b && b.paidPaise > 0 && <div className="mt-1 flex justify-between font-semibold text-[#0a7a4d]"><span>Paid so far</span><span className="tabular-nums">{formatINR(b.paidPaise)}{due > 0 ? ` · ${formatINR(due)} left` : ""}</span></div>}
         </section>
 
         {view.billReady && (
@@ -114,7 +128,8 @@ export const TableScreen = ({ view, creds, onBack, onRefresh }: Props) => {
             <div className="text-center">
               <p className="font-display text-xl font-extrabold">{view.restaurant.name}</p>
               {view.restaurant.address && <p className="text-xs text-muted">{view.restaurant.address}</p>}
-              <p className="mt-1 text-xs text-muted">Bill B-{String(view.billNumber ?? 0).padStart(4, "0")} · {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>
+              {view.restaurant.gstin && <p className="text-xs text-muted">GSTIN {view.restaurant.gstin}</p>}
+              <p className="mt-1 text-xs text-muted">{b?.invoiceNo ?? `Bill B-${String(view.billNumber ?? 0).padStart(4, "0")}`} · {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>
             </div>
             <div className="mt-3 flex gap-1.5 print:hidden">
               {([["person", "By person"], ["equal", "Split equally"], ["one", "One bill"]] as const).map(([k, l]) => (
@@ -132,7 +147,25 @@ export const TableScreen = ({ view, creds, onBack, onRefresh }: Props) => {
             <div className="mt-3 flex gap-2 print:hidden">
               <button type="button" onClick={() => window.print()} className="press h-12 flex-1 rounded-full bg-ember text-sm font-bold text-white">Save / print bill</button>
             </div>
-            <p className="mt-2 text-center text-xs text-muted">Pay the attendant at the table. This copy is yours to keep.</p>
+            <p className="mt-2 text-center text-xs text-muted">{vpa ? "Pay by UPI below, or pay the attendant at the table." : "Pay the attendant at the table."} This copy is yours to keep.</p>
+          </section>
+        )}
+
+        {vpa && due > 0 && (view.billReady || view.billRequested) && (
+          <section aria-label="Pay by UPI" className="rounded-[22px] bg-white p-4 print:hidden">
+            <p className="font-display text-lg font-extrabold">Pay by UPI</p>
+            <p className="text-xs text-muted">Opens GPay, PhonePe or Paytm with the amount filled in. Paying to {vpa}.</p>
+            <div className="mt-3 flex flex-col gap-2">
+              {myShare > 0 && myShare < due && (
+                <a href={upiLink(vpa, view.restaurant.upiPayee ?? view.restaurant.name, myShare, `${view.restaurant.name} ${view.tableLabel} ${view.me.name}`)} className="press flex h-12 items-center justify-center rounded-full bg-ink text-sm font-bold text-white">Pay my share · {formatINR(myShare)}</a>
+              )}
+              <a href={upiLink(vpa, view.restaurant.upiPayee ?? view.restaurant.name, due, `${view.restaurant.name} ${view.tableLabel}`)} className={`press flex h-12 items-center justify-center rounded-full text-sm font-bold ${myShare > 0 && myShare < due ? "bg-cream" : "bg-ink text-white"}`}>Pay {myShare > 0 && myShare < due ? "whole table" : ""} · {formatINR(due)}</a>
+              {b?.paidClaim || claimed ? (
+                <p className="text-center text-sm font-semibold text-[#0a7a4d]">Thanks! The cashier will check the payment and close your bill.</p>
+              ) : (
+                <button type="button" onClick={async () => { try { await claimPaid(creds, ""); setClaimed(true); await onRefresh(); } catch {} }} className="press h-11 rounded-full border border-ink/15 text-sm font-bold">I&apos;ve paid</button>
+              )}
+            </div>
           </section>
         )}
       </div>

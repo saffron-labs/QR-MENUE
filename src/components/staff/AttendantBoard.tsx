@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { formatINR } from "@/lib/money";
-import { closeSession, setOrderStatus, type StaffOrder, type StaffSession } from "@/lib/staff";
+import { closeSession, placeName, setOrderStatus, type StaffOrder, type StaffSession } from "@/lib/staff";
 import type { OrderStatus } from "@/lib/types";
+import { CaptainOrder } from "@/components/pos/CaptainOrder";
 import { SoldOutPanel } from "./SoldOutPanel";
 import { PinGate } from "./PinGate";
 import { ageLabel, beep, minutesSince, modifierText, useNewOrderAlert, useNow } from "./common";
@@ -21,6 +22,8 @@ export const AttendantBoard = ({ slug, restaurantName }: { slug: string; restaur
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
+  const [taking, setTaking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
 
   useNewOrderAlert(s.board?.orders, (o) => o.status === "ready", () => sound && beep());
 
@@ -103,7 +106,7 @@ export const AttendantBoard = ({ slug, restaurantName }: { slug: string; restaur
       <article key={o.id} className={`rounded-3xl border p-4 ${o.status === "ready" ? "border-emerald-500 bg-emerald-50" : "border-ink/10 bg-white"} ${o.status === "cancelled" ? "opacity-60" : ""}`}>
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="font-display text-2xl font-extrabold leading-none">Table {o.table.replace(/^T-0?/, "")} <span className="text-base font-bold text-muted">#{o.number}</span></p>
+            <p className="font-display text-2xl font-extrabold leading-none">{placeName(o.table)} <span className="text-base font-bold text-muted">#{o.number}</span></p>
             <p className="mt-1 text-sm text-muted">{o.customer ? `${o.customer} · ` : ""}{o.guests ? `${o.guests} guests · ` : ""}{ageLabel(m)} ago · {formatINR(o.totalPaise)}</p>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${o.status === "ready" ? "bg-emerald-500 text-black" : o.status === "preparing" ? "bg-amber-300" : o.status === "cancelled" ? "bg-ink/10" : o.status === "served" ? "bg-peach" : "bg-ember/15 text-ember"}`}>
@@ -111,7 +114,7 @@ export const AttendantBoard = ({ slug, restaurantName }: { slug: string; restaur
           </span>
         </div>
         <ul className="mt-3 flex flex-col gap-1.5 text-[15px]">
-          {o.items.map((it, i) => (
+          {o.items.filter((it) => !it.voided).map((it, i) => (
             <li key={i}>
               <span className="font-bold">{it.qty}× {it.name}</span>
               {it.modifiers.length > 0 && <span className="block text-xs text-muted">{modifierText(it.modifiers)}</span>}
@@ -150,9 +153,10 @@ export const AttendantBoard = ({ slug, restaurantName }: { slug: string; restaur
       <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-cream/95 px-4 py-3 backdrop-blur">
         <div>
           <h1 className="font-display text-2xl font-extrabold tracking-tight">Attendant</h1>
-          <p className="text-xs text-muted">{restaurantName}{s.offline ? " · reconnecting…" : ""}</p>
+          <p className="text-xs text-muted">{restaurantName}{s.board?.me ? ` · ${s.board.me.name}` : ""}{s.offline ? " · reconnecting…" : ""}</p>
         </div>
         <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setTaking(true)} className="press h-11 rounded-full bg-ink px-4 text-sm font-bold text-white">+ Take order</button>
           <button type="button" aria-pressed={sound} onClick={() => { setSound(!sound); if (!sound) beep(); }} className={`press h-11 rounded-full px-4 text-sm font-bold ${sound ? "bg-emerald-500" : "bg-white"}`}>{sound ? "Sound on" : "Sound off"}</button>
           <button type="button" onClick={() => setShowSoldOut(true)} className="press h-11 rounded-full bg-white px-4 text-sm font-bold">Sold out</button>
           <button type="button" onClick={s.logout} className="press h-11 rounded-full bg-white px-4 text-sm font-bold">Lock</button>
@@ -168,6 +172,7 @@ export const AttendantBoard = ({ slug, restaurantName }: { slug: string; restaur
             </button>
           ))}
         </div>
+        {note && <p role="status" className="mt-3 rounded-xl bg-ink px-4 py-2 text-sm font-semibold text-white">{note}</p>}
         {actionErr && <p role="alert" className="mt-3 rounded-xl bg-ember/15 px-4 py-2 text-sm font-semibold text-ember">{actionErr}</p>}
         {(s.board?.sessions.length ?? 0) > 0 && (
           <section aria-label="Open tables" className="mt-5">
@@ -183,6 +188,7 @@ export const AttendantBoard = ({ slug, restaurantName }: { slug: string; restaur
       </div>
 
       {showSoldOut && <SoldOutPanel slug={slug} pin={s.pin} role="attendant" onClose={() => setShowSoldOut(false)} />}
+      {taking && <CaptainOrder slug={slug} pin={s.pin} onClose={() => setTaking(false)} onSent={(m) => { setNote(m); setTimeout(() => setNote(null), 4000); s.refresh(); }} />}
     </div>
   );
 };

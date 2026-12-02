@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { setOrderStatus, type StaffOrder } from "@/lib/staff";
+import { useEffect, useRef, useState } from "react";
+import { KotTicket, usePrinter } from "@/components/print/Receipts";
+import { useDeviceFlag } from "@/components/pos/usePos";
+import { markPrinted } from "@/lib/pos";
+import { placeName, setOrderStatus, type StaffOrder } from "@/lib/staff";
 import type { OrderStatus } from "@/lib/types";
 import { SoldOutPanel } from "./SoldOutPanel";
 import { PinGate } from "./PinGate";
@@ -25,12 +28,26 @@ export const KitchenBoard = ({ slug, restaurantName }: { slug: string; restauran
 
   useNewOrderAlert(s.board?.orders, (o) => o.status === "placed", () => sound && beep());
 
+  // Auto-print: each new order prints one kitchen ticket on this device, then is marked printed for everyone.
+  const [autoPrint, setAutoPrint] = useDeviceFlag("kitchen-autoprint", false);
+  const [narrow, setNarrow] = useDeviceFlag("kitchen-58mm", false);
+  const { print, portal } = usePrinter();
+  const printing = useRef(false);
+  useEffect(() => {
+    if (!autoPrint || !s.pin || printing.current) return;
+    const todo = (s.board?.orders ?? []).filter((o) => o.status === "placed" && !o.kotPrintedAt);
+    if (!todo.length) return;
+    printing.current = true;
+    print(<>{todo.map((o) => <KotTicket key={o.id} restaurant={restaurantName} o={{ ...o, table: placeName(o.table) }} />)}</>, narrow ? "58" : "80");
+    markPrinted({ slug, pin: s.pin, role: "kitchen" }, todo.map((o) => o.id)).catch(() => {}).finally(() => { printing.current = false; s.refresh(); });
+  }, [autoPrint, narrow, s, slug, restaurantName, print]);
+
   if (!s.checked) return null;
   if (!s.pin) return <PinGate title="Kitchen" subtitle={`${restaurantName} · enter the kitchen PIN`} error={s.error} onSubmit={s.login} />;
 
   const orders = s.board?.orders ?? [];
   const toCook = Object.entries(
-    orders.filter((o) => o.status === "placed" || o.status === "preparing").flatMap((o) => o.items).reduce<Record<string, number>>((acc, it) => ({ ...acc, [it.name]: (acc[it.name] ?? 0) + it.qty }), {}),
+    orders.filter((o) => o.status === "placed" || o.status === "preparing").flatMap((o) => o.items.filter((it) => !it.voided)).reduce<Record<string, number>>((acc, it) => ({ ...acc, [it.name]: (acc[it.name] ?? 0) + it.qty }), {}),
   ).sort((a, b) => b[1] - a[1]);
   const move = async (o: StaffOrder, to: OrderStatus) => {
     setBusy(o.id);
@@ -53,6 +70,8 @@ export const KitchenBoard = ({ slug, restaurantName }: { slug: string; restauran
         </div>
         <div className="flex items-center gap-2">
           <button type="button" aria-pressed={sound} onClick={() => { setSound(!sound); if (!sound) beep(); }} className={`press h-11 rounded-full px-4 text-sm font-bold ${sound ? "bg-emerald-500 text-black" : "bg-white/10"}`}>{sound ? "Sound on" : "Sound off"}</button>
+          <button type="button" aria-pressed={autoPrint} onClick={() => setAutoPrint(!autoPrint)} className={`press h-11 rounded-full px-4 text-sm font-bold ${autoPrint ? "bg-emerald-500 text-black" : "bg-white/10"}`}>{autoPrint ? "Auto-print on" : "Auto-print off"}</button>
+          {autoPrint && <button type="button" aria-pressed={narrow} onClick={() => setNarrow(!narrow)} className="press h-11 rounded-full bg-white/10 px-4 text-sm font-bold">{narrow ? "58 mm" : "80 mm"}</button>}
           <button type="button" onClick={() => setShowSoldOut(true)} className="press h-11 rounded-full bg-white/10 px-4 text-sm font-bold">Sold out</button>
           <button type="button" onClick={s.logout} className="press h-11 rounded-full bg-white/10 px-4 text-sm font-bold">Lock</button>
         </div>
@@ -94,12 +113,12 @@ export const KitchenBoard = ({ slug, restaurantName }: { slug: string; restauran
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="font-display text-3xl font-extrabold leading-none">#{o.number}</p>
-                          <p className="mt-1 text-sm font-semibold text-white/70">Table {o.table.replace(/^T-0?/, "")}{o.guests ? ` · ${o.guests} guests` : ""}{o.customer ? ` · ${o.customer}` : ""}</p>
+                          <p className="mt-1 text-sm font-semibold text-white/70">{placeName(o.table)}{o.guests ? ` · ${o.guests} guests` : ""}{o.customer ? ` · ${o.customer}` : ""}</p>
                         </div>
                         <span className={`rounded-full px-3 py-1 text-sm font-bold ${late ? "bg-ember text-white" : warn ? "bg-amber-400 text-black" : "bg-white/10"}`}>{ageLabel(m)}</span>
                       </div>
                       <ul className="mt-3 flex flex-col gap-2">
-                        {o.items.map((it, i) => (
+                        {o.items.filter((it) => !it.voided).map((it, i) => (
                           <li key={i} className="flex gap-3">
                             <span className="font-display text-2xl font-extrabold leading-tight text-ember">{it.qty}×</span>
                             <div>
@@ -129,6 +148,7 @@ export const KitchenBoard = ({ slug, restaurantName }: { slug: string; restauran
       </main>
 
       {showSoldOut && <SoldOutPanel slug={slug} pin={s.pin} role="kitchen" dark onClose={() => setShowSoldOut(false)} />}
+      {portal}
     </div>
   );
 };

@@ -41,3 +41,11 @@ body { font-family: var(--font-inter), system-ui, sans-serif; -webkit-font-smoot
 }
 
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+/* Receipts and kitchen tickets (components/print). Only #print-root prints. */
+#print-root { display: none; }
+@media print {
+  body:has(> #print-root) > *:not(#print-root) { display: none !important; }
+  body:has(> #print-root) { background: #fff !important; }
+  #print-root { display: block; padding: 0 2mm; }
+}
